@@ -10,6 +10,10 @@ There are two ways to see the same graph:
    holding only that run's data) and watch each run add to the graph. When you finish, the graph is identical
    to option 1 (280 data triples).
 
+## Pre-requisite 
+
+Please make sure to install Graphwise/Ontotext graphDB (RDF) where ontology schema and data needs to be loaded.
+
 ## The story in the data
 
 SHOP-482 "Add promo code to order placement" implements two requirement versions from Checkout BRD v2

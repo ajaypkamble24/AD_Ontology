@@ -1,0 +1,175 @@
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix ad:   <https://example.com/shopist/ad#> .
+@prefix adsh: <https://example.com/shopist/ad/shapes#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+# Prefix declarations used inside the SPARQL constraints below
+<https://example.com/shopist/ad/shapes> a owl:Ontology ;
+    sh:declare
+      [ sh:prefix "ad"   ; sh:namespace "https://example.com/shopist/ad#"^^xsd:anyURI ] ,
+      [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] .
+
+###########################################################################
+# BUSINESS layer checks
+###########################################################################
+adsh:DocumentVersionShape a sh:NodeShape ;
+    sh:targetClass ad:DocumentVersion ;
+    sh:property [ sh:path ad:sourceSystem ; sh:minCount 1 ;
+        sh:message "Document version must record its source system." ] ;
+    sh:property [ sh:path ad:status ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "draft" "extracted" "approved" "replaced" ) ;
+        sh:message "Document version needs one status: draft, extracted, approved or replaced." ] .
+
+adsh:RequirementVersionShape a sh:NodeShape ;
+    sh:targetClass ad:RequirementVersion ;
+    sh:property [ sh:path ad:isAbout ; sh:minCount 1 ;
+        sh:message "Requirement version must be about at least one business concept." ] ;
+    sh:property [ sh:path ad:status ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "draft" "extracted" "approved" "replaced" ) ;
+        sh:message "Requirement version needs one valid status." ] ;
+    # Coverage gap (Q9): approved requirement version nobody is implementing
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:severity sh:Warning ;
+        sh:message "Approved requirement version has no Jira issue implementing it." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this ad:status "approved" .
+              FILTER NOT EXISTS { ?issue ad:implements $this }
+            }""" ] .
+
+adsh:BusinessRuleShape a sh:NodeShape ;
+    sh:targetClass ad:BusinessRule ;
+    sh:property [ sh:path ad:ruleText ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path ad:isAbout ; sh:minCount 1 ;
+        sh:message "Business rule must be about at least one business concept." ] ;
+    sh:property [ sh:path ad:status ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "draft" "extracted" "approved" "replaced" ) ;
+        sh:message "Business rule needs one valid status." ] ;
+    sh:property [ sh:path ad:confidence ; sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ; sh:maxInclusive 1 ;
+        sh:message "Confidence must be a decimal between 0 and 1." ] .
+
+###########################################################################
+# DELIVERY layer checks
+###########################################################################
+adsh:JiraIssueShape a sh:NodeShape ;
+    sh:targetClass ad:JiraIssue ;
+    sh:property [ sh:path ad:implements ; sh:minCount 1 ; sh:severity sh:Warning ;
+        sh:message "Jira issue is not linked to a requirement version." ] ;
+    sh:property [ sh:path ad:issueStatus ; sh:minCount 1 ] ;
+    # Stale requirement (Q2): in-flight work built on a replaced requirement version
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:severity sh:Warning ;
+        sh:message "In-flight issue implements a requirement version that has been replaced." ;
+        sh:select """
+            SELECT $this ?req WHERE {
+              $this ad:implements ?req ; ad:issueStatus ?s .
+              ?req ad:status "replaced" .
+              FILTER (?s != "Done")
+            }""" ] .
+
+adsh:CodeComponentShape a sh:NodeShape ;
+    sh:targetClass ad:CodeComponent ;
+    sh:property [ sh:path ad:riskLevel ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ad:RiskLevel ;
+        sh:severity sh:Warning ;
+        sh:message "Code component needs exactly one risk level." ] .
+
+adsh:CommitShape a sh:NodeShape ;
+    sh:targetClass ad:Commit ;
+    sh:property [ sh:path ad:isFor ; sh:minCount 1 ; sh:class ad:JiraIssue ;
+        sh:message "Commit must name the Jira issue it is for." ] ;
+    sh:property [ sh:path ad:partOf ; sh:minCount 1 ; sh:severity sh:Warning ;
+        sh:message "Commit should belong to a pull request." ] .
+
+adsh:PullRequestShape a sh:NodeShape ;
+    sh:targetClass ad:PullRequest ;
+    sh:property [ sh:path ad:isFor ; sh:minCount 1 ; sh:class ad:JiraIssue ;
+        sh:message "Pull request must name the Jira issue it is for." ] ;
+    sh:property [ sh:path ad:modifies ; sh:minCount 1 ;
+        sh:message "Pull request must say which code component it modifies." ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:message "Pull request was merged without an approved review." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this ad:prStatus "merged" .
+              FILTER NOT EXISTS { ?r ad:reviews $this ; ad:verdict "approved" }
+            }""" ] .
+
+adsh:ReviewResultShape a sh:NodeShape ;
+    sh:targetClass ad:ReviewResult ;
+    sh:property [ sh:path ad:reviews ; sh:minCount 1 ; sh:class ad:PullRequest ;
+        sh:message "Review result must name the pull request it reviews." ] ;
+    sh:property [ sh:path ad:verdict ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "approved" "changes requested" ) ;
+        sh:message "Review result needs one verdict: approved or changes requested." ] .
+
+adsh:ChangeTestShape a sh:NodeShape ;
+    sh:targetClass ad:ChangeTest ;
+    sh:property [ sh:path ad:belongsTo ; sh:minCount 1 ; sh:class ad:JiraIssue ;
+        sh:message "A change test must belong to a Jira issue." ] .
+
+adsh:RegressionTestShape a sh:NodeShape ;
+    sh:targetClass ad:RegressionTest ;
+    sh:property [ sh:path ad:covers ; sh:minCount 1 ;
+        sh:message "A regression test must cover at least one code component." ] .
+
+# Production gate (Q8)
+adsh:DeploymentShape a sh:NodeShape ;
+    sh:targetClass ad:Deployment ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:message "Production deployment includes a release with a failed test result." ;
+        sh:select """
+            SELECT $this ?result WHERE {
+              $this ad:toEnvironment ad:Production ; ad:deploys ?release .
+              ?release ad:validatedBy ?result .
+              ?result ad:outcome "failed" .
+            }""" ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:message "Production deployment of a release that has no test results." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this ad:toEnvironment ad:Production ; ad:deploys ?release .
+              FILTER NOT EXISTS { ?release ad:validatedBy ?r }
+            }""" ] .
+
+###########################################################################
+# AGENT RUNS layer checks (the policy check runs these BEFORE an agent acts)
+###########################################################################
+adsh:AgentRunShape a sh:NodeShape ;
+    sh:targetClass ad:AgentRun ;
+    sh:property [ sh:path ad:worksOn ; sh:minCount 1 ; sh:class ad:JiraIssue ;
+        sh:message "Agent run must name the Jira issue it works on." ] ;
+    sh:property [ sh:path ad:performedBy ; sh:minCount 1 ; sh:class ad:Agent ;
+        sh:message "Agent run must name the agent that performed it." ] ;
+    sh:property [ sh:path ad:runStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "planned" "open" "done" "blocked" ) ;
+        sh:message "Agent run needs one status: planned, open, done or blocked." ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:prefixes <https://example.com/shopist/ad/shapes> ;
+        sh:message "Run touches a High-risk component and has no approval." ;
+        sh:select """
+            SELECT $this ?component WHERE {
+              $this ad:touches ?component .
+              ?component ad:riskLevel ad:High .
+              FILTER NOT EXISTS { $this ad:approvedBy ?a . ?a a ad:Approval }
+            }""" ] .
+
+adsh:ApprovalShape a sh:NodeShape ;
+    sh:targetClass ad:Approval ;
+    sh:property [ sh:path ad:grantedBy ; sh:minCount 1 ; sh:class prov:Person ;
+        sh:message "An approval must be granted by a person." ] .

@@ -1,0 +1,131 @@
+@prefix ad:   <https://example.com/shopist/ad#> .
+@prefix ex:   <https://example.com/shopist/data#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+# HAPPY PATH: SHOP-482 "Add promo code to order placement" goes from requirement to production
+# with nothing left waiting. Every agent run is done, the review is approved, all tests pass.
+# (Problems for the policy check to catch live in ad-demo-problems.ttl.)
+
+###########################################################################
+# BUSINESS layer (from Confluence)
+###########################################################################
+ex:BRD-Checkout-v1 a ad:DocumentVersion ;
+    rdfs:label "Checkout BRD v1" ;
+    ad:sourceSystem "Confluence" ; ad:status "replaced" ;
+    prov:generatedAtTime "2026-08-01T09:00:00Z"^^xsd:dateTime ;
+    ad:contains ex:REQ-101-v1 .
+
+ex:BRD-Checkout-v2 a ad:DocumentVersion ;
+    rdfs:label "Checkout BRD v2" ;
+    ad:sourceSystem "Confluence" ; ad:status "approved" ;
+    prov:generatedAtTime "2026-11-10T09:00:00Z"^^xsd:dateTime ;
+    ad:replaces ex:BRD-Checkout-v1 ;
+    ad:contains ex:REQ-101-v2 , ex:REQ-103-v2 ,
+                ex:RULE-total , ex:RULE-discount-cap , ex:RULE-promo-single .
+
+ex:REQ-101-v1 a ad:RequirementVersion ;
+    rdfs:label "REQ-101 v1: customer can enter one promo code at checkout" ;
+    ad:status "replaced" ; ad:sourceSystem "Confluence" ;
+    ad:isAbout ad:Promo , ad:Order .
+
+ex:REQ-101-v2 a ad:RequirementVersion ;
+    rdfs:label "REQ-101 v2: customer can apply a promo code and see the discount before paying" ;
+    ad:status "approved" ; ad:sourceSystem "Confluence" ;
+    ad:isAbout ad:Promo , ad:Order .
+
+ex:REQ-103-v2 a ad:RequirementVersion ;
+    rdfs:label "REQ-103 v2: confirmation email shows the applied discount" ;
+    ad:status "approved" ; ad:sourceSystem "Confluence" ;
+    ad:isAbout ad:Order , ad:Discount .
+
+ex:RULE-total a ad:BusinessRule ;
+    rdfs:label "Rule: order total" ;
+    ad:ruleText "Order total = line items + tax + shipping - discounts" ;
+    ad:isAbout ad:Order ;
+    ad:status "approved" ; ad:confidence 0.97 ; ad:sourceSystem "Confluence" .
+
+ex:RULE-discount-cap a ad:BusinessRule ;
+    rdfs:label "Rule: discount cap" ;
+    ad:ruleText "A discount can never exceed the order subtotal" ;
+    ad:isAbout ad:Discount , ad:Order ;
+    ad:status "approved" ; ad:confidence 0.95 ; ad:sourceSystem "Confluence" .
+
+# AI-extracted and not yet approved by a business analyst: agents must NOT rely on it
+ex:RULE-promo-single a ad:BusinessRule ;
+    rdfs:label "Rule: one promo per order" ;
+    ad:ruleText "Only one promo code per order unless the promo is marked stackable" ;
+    ad:isAbout ad:Promo ;
+    ad:status "extracted" ; ad:confidence 0.71 ; ad:sourceSystem "Confluence" .
+
+# Business concepts -> code (bridge)
+ad:Order    ad:isImplementedBy ex:OrderService , ex:CheckoutForm , ex:ConfirmationEmail .
+ad:Promo    ad:isImplementedBy ex:PricingModule .
+ad:Discount ad:isImplementedBy ex:PricingModule , ex:ConfirmationEmail .
+
+###########################################################################
+# DELIVERY layer (from Jira, GitHub, CI)
+###########################################################################
+ex:OrderService a ad:CodeComponent ; rdfs:label "OrderService" ;
+    ad:riskLevel ad:High ; ad:dependsOn ex:PricingModule .
+ex:PricingModule a ad:CodeComponent ; rdfs:label "PricingModule" ;
+    ad:riskLevel ad:High .
+ex:CheckoutForm a ad:CodeComponent ; rdfs:label "CheckoutForm" ;
+    ad:riskLevel ad:Medium ; ad:dependsOn ex:OrderService .
+ex:ConfirmationEmail a ad:CodeComponent ; rdfs:label "ConfirmationEmail" ;
+    ad:riskLevel ad:Low ; ad:dependsOn ex:OrderService .
+
+# Jira issues (the hub)
+ex:SHOP-377 a ad:JiraIssue ; rdfs:label "SHOP-377 Add promo code field to checkout" ;
+    ad:sourceSystem "Jira" ; ad:issueStatus "Done" ;
+    ad:implements ex:REQ-101-v1 ; ad:changes ex:CheckoutForm .
+
+ex:SHOP-482 a ad:JiraIssue ; rdfs:label "SHOP-482 Add promo code to order placement" ;
+    ad:sourceSystem "Jira" ; ad:issueStatus "Done" ;
+    ad:implements ex:REQ-101-v2 , ex:REQ-103-v2 ;
+    ad:changes ex:PricingModule , ex:CheckoutForm , ex:OrderService , ex:ConfirmationEmail .
+
+# Tests
+ex:T-promo-valid a ad:ChangeTest ; rdfs:label "test_apply_valid_promo" ; ad:belongsTo ex:SHOP-482 .
+ex:T-discount-cap a ad:ChangeTest ; rdfs:label "test_discount_not_above_subtotal" ; ad:belongsTo ex:SHOP-482 .
+ex:T-email-discount a ad:ChangeTest ; rdfs:label "test_email_shows_discount" ; ad:belongsTo ex:SHOP-482 .
+ex:T-377-field a ad:ChangeTest ; rdfs:label "test_promo_field_visible" ; ad:belongsTo ex:SHOP-377 .
+ex:T-checkout-e2e a ad:RegressionTest ; rdfs:label "checkout.e2e.spec" ;
+    ad:covers ex:CheckoutForm , ex:OrderService .
+ex:T-total-calc a ad:RegressionTest ; rdfs:label "test_total_calculation" ;
+    ad:covers ex:PricingModule .
+
+# Earlier work, already in production
+ex:PR-70 a ad:PullRequest ; rdfs:label "PR 70: promo field" ; ad:prStatus "merged" ;
+    ad:isFor ex:SHOP-377 ; ad:modifies ex:CheckoutForm ; ad:includedIn ex:rel-2.3.9 .
+ex:review-70 a ad:ReviewResult ; rdfs:label "Review of PR 70" ; ad:reviews ex:PR-70 ; ad:verdict "approved" .
+ex:rel-2.3.9 a ad:Release ; rdfs:label "Release 2.3.9" ; ad:validatedBy ex:res-9 .
+ex:res-9 a ad:TestResult ; ad:ofTest ex:T-377-field ; ad:outcome "passed" .
+ex:deploy-prod-old a ad:Deployment ; rdfs:label "Deploy 2.3.9 to production" ;
+    ad:deploys ex:rel-2.3.9 ; ad:toEnvironment ad:Production ; ad:health "healthy" .
+
+# This change: pull request, commits, review
+ex:PR-77 a ad:PullRequest ; rdfs:label "PR 77: promo code in order placement" ; ad:prStatus "merged" ;
+    ad:isFor ex:SHOP-482 ;
+    ad:modifies ex:PricingModule , ex:CheckoutForm , ex:ConfirmationEmail , ex:OrderService ;
+    ad:includedIn ex:rel-2.4.0 .
+ex:commit-a1b2c3 a ad:Commit ; rdfs:label "a1b2c3: promo in pricing, form and email" ;
+    ad:isFor ex:SHOP-482 ; ad:partOf ex:PR-77 .
+ex:commit-d4e5f6 a ad:Commit ; rdfs:label "d4e5f6: discount in OrderService and OrderPlaced event" ;
+    ad:isFor ex:SHOP-482 ; ad:partOf ex:PR-77 .
+ex:review-77 a ad:ReviewResult ; rdfs:label "Review of PR 77" ; ad:reviews ex:PR-77 ; ad:verdict "approved" .
+
+# Release 2.4.0: all checks pass, staging then production
+ex:rel-2.4.0 a ad:Release ; rdfs:label "Release 2.4.0" ;
+    ad:validatedBy ex:res-1 , ex:res-2 , ex:res-3 , ex:res-4 , ex:res-5 .
+ex:res-1 a ad:TestResult ; ad:ofTest ex:T-promo-valid ;     ad:outcome "passed" .
+ex:res-2 a ad:TestResult ; ad:ofTest ex:T-discount-cap ;    ad:outcome "passed" .
+ex:res-3 a ad:TestResult ; ad:ofTest ex:T-email-discount ;  ad:outcome "passed" .
+ex:res-4 a ad:TestResult ; ad:ofTest ex:T-checkout-e2e ;    ad:outcome "passed" .
+ex:res-5 a ad:TestResult ; ad:ofTest ex:T-total-calc ;      ad:outcome "passed" .
+
+ex:deploy-staging-1 a ad:Deployment ; rdfs:label "Deploy 2.4.0 to staging" ;
+    ad:deploys ex:rel-2.4.0 ; ad:toEnvironment ad:Staging ; ad:health "healthy" .
+ex:deploy-prod-1 a ad:Deployment ; rdfs:label "Deploy 2.4.0 to production" ;
+    ad:deploys ex:rel-2.4.0 ; ad:toEnvironment ad:Production ; ad:health "healthy" .

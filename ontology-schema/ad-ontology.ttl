@@ -1,0 +1,132 @@
+@prefix ad:      <https://example.com/shopist/ad#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct:     <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix oslc_rm: <http://open-services.net/ns/rm#> .
+@prefix oslc_cm: <http://open-services.net/ns/cm#> .
+@prefix oslc_qm: <http://open-services.net/ns/qm#> .
+
+<https://example.com/shopist/ad> a owl:Ontology ;
+    dct:title "Shopist AD-Ontology (Application Development ontology)" ;
+    dct:description "Three layers (Business, Delivery, Agent runs) plus provenance properties on every node. The Jira issue is the hub." ;
+    owl:versionInfo "0.0.1" .
+
+###########################################################################
+# PROVENANCE: properties any node can carry (not a separate layer)
+# Reused from PROV-O: prov:generatedAtTime (when), prov:wasAttributedTo (who)
+###########################################################################
+ad:sourceSystem a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:comment "Where the fact came from: Confluence, Jira, GitHub, CI, Agent." .
+ad:status a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:comment "draft | extracted | approved | replaced. Agents rely only on approved facts." .
+ad:confidence a owl:DatatypeProperty ; rdfs:range xsd:decimal ;
+    rdfs:comment "0..1 confidence for AI-extracted facts." .
+
+###########################################################################
+# LAYER 1: BUSINESS (from Confluence): what must the Order component do?
+###########################################################################
+ad:DocumentVersion a owl:Class ; rdfs:subClassOf prov:Entity ;
+    rdfs:comment "One version of a Confluence requirements page. A new version replaces the old one." .
+ad:RequirementVersion a owl:Class ; rdfs:subClassOf oslc_rm:Requirement .
+ad:BusinessRule a owl:Class ; rdfs:comment "An invariant or policy, e.g. a discount cannot exceed the subtotal." .
+ad:BusinessConcept a owl:Class ; rdfs:comment "A thing the business talks about: Order, Promo, Payment, Discount." .
+
+ad:Order    a ad:BusinessConcept ; rdfs:label "Order" .
+ad:Promo    a ad:BusinessConcept ; rdfs:label "Promo code" .
+ad:Discount a ad:BusinessConcept ; rdfs:label "Discount" .
+ad:Payment  a ad:BusinessConcept ; rdfs:label "Payment" .
+
+ad:contains a owl:ObjectProperty ; rdfs:domain ad:DocumentVersion ;
+    rdfs:comment "Document version contains requirement versions and business rules." .
+ad:replaces a owl:ObjectProperty ; rdfs:domain ad:DocumentVersion ; rdfs:range ad:DocumentVersion ;
+    rdfs:comment "A newer document version replaces the previous one." .
+ad:isAbout a owl:ObjectProperty ; rdfs:range ad:BusinessConcept ;
+    rdfs:comment "Requirement version or business rule is about a business concept." .
+ad:ruleText a owl:DatatypeProperty ; rdfs:domain ad:BusinessRule ; rdfs:range xsd:string .
+
+###########################################################################
+# LAYER 2: DELIVERY (from Jira, GitHub, CI): how is it built, tested, shipped?
+# Hub = ad:JiraIssue
+###########################################################################
+ad:JiraIssue a owl:Class ; rdfs:subClassOf oslc_cm:ChangeRequest ;
+    rdfs:comment "The hub. Epics, stories and bugs are all issues here." .
+ad:CodeComponent a owl:Class ; rdfs:comment "Service, module, UI component, API or table." .
+ad:Test a owl:Class ; rdfs:subClassOf oslc_qm:TestCase .
+ad:ChangeTest     a owl:Class ; rdfs:subClassOf ad:Test ; rdfs:comment "Written for one issue; belongs to it." .
+ad:RegressionTest a owl:Class ; rdfs:subClassOf ad:Test ; rdfs:comment "Outlives any issue; covers code." .
+ad:TestResult a owl:Class ; rdfs:subClassOf oslc_qm:TestResult .
+ad:Commit      a owl:Class ; rdfs:subClassOf prov:Activity .
+ad:PullRequest a owl:Class ; rdfs:subClassOf prov:Activity .
+ad:Release     a owl:Class ; rdfs:subClassOf prov:Entity .
+ad:Deployment  a owl:Class ; rdfs:subClassOf prov:Activity .
+ad:Environment a owl:Class .
+ad:RiskLevel   a owl:Class .
+
+ad:Production a ad:Environment ; rdfs:label "Production" .
+ad:Staging    a ad:Environment ; rdfs:label "Staging" .
+ad:Low    a ad:RiskLevel ; rdfs:label "Low" .
+ad:Medium a ad:RiskLevel ; rdfs:label "Medium" .
+ad:High   a ad:RiskLevel ; rdfs:label "High" .
+
+ad:issueStatus a owl:DatatypeProperty ; rdfs:domain ad:JiraIssue ; rdfs:range xsd:string ;
+    rdfs:comment "Jira workflow status, e.g. In Progress, Done." .
+
+# Bridges between Business and Delivery
+ad:implements a owl:ObjectProperty ; rdfs:domain ad:JiraIssue ; rdfs:range ad:RequirementVersion ;
+    rdfs:comment "BRIDGE: Jira issue implements a requirement version." .
+ad:isImplementedBy a owl:ObjectProperty ; rdfs:domain ad:BusinessConcept ; rdfs:range ad:CodeComponent ;
+    rdfs:comment "BRIDGE: business concept is implemented by code." .
+
+# Inside Delivery
+ad:changes     a owl:ObjectProperty ; rdfs:domain ad:JiraIssue ; rdfs:range ad:CodeComponent .
+ad:dependsOn   a owl:ObjectProperty ; rdfs:domain ad:CodeComponent ; rdfs:range ad:CodeComponent ;
+    rdfs:comment "A depends on B. Query with ad:dependsOn* to find everything affected by a change to B." .
+ad:riskLevel   a owl:ObjectProperty ; rdfs:domain ad:CodeComponent ; rdfs:range ad:RiskLevel .
+ad:isFor       a owl:ObjectProperty ; rdfs:range ad:JiraIssue ; rdfs:comment "Commit or pull request is for a Jira issue." .
+ad:partOf      a owl:ObjectProperty ; rdfs:domain ad:Commit ; rdfs:range ad:PullRequest .
+ad:modifies    a owl:ObjectProperty ; rdfs:range ad:CodeComponent .
+ad:belongsTo   a owl:ObjectProperty ; rdfs:domain ad:ChangeTest ; rdfs:range ad:JiraIssue .
+ad:covers      a owl:ObjectProperty ; rdfs:domain ad:RegressionTest ; rdfs:range ad:CodeComponent .
+ad:includedIn  a owl:ObjectProperty ; rdfs:domain ad:PullRequest ; rdfs:range ad:Release .
+ad:validatedBy a owl:ObjectProperty ; rdfs:domain ad:Release ; rdfs:range ad:TestResult .
+ad:ofTest      a owl:ObjectProperty ; rdfs:domain ad:TestResult ; rdfs:range ad:Test .
+ad:outcome     a owl:DatatypeProperty ; rdfs:domain ad:TestResult ; rdfs:comment "passed | failed | skipped" .
+ad:deploys     a owl:ObjectProperty ; rdfs:domain ad:Deployment ; rdfs:range ad:Release .
+ad:toEnvironment a owl:ObjectProperty ; rdfs:domain ad:Deployment ; rdfs:range ad:Environment .
+
+###########################################################################
+# LAYER 3: AGENT RUNS (written by agents): what did they do, was it allowed?
+###########################################################################
+ad:Agent a owl:Class ; rdfs:subClassOf prov:SoftwareAgent .
+ad:AgentRun a owl:Class ; rdfs:subClassOf prov:Activity ;
+    rdfs:comment "One record per agent action: which agent, which issue, what it touched and produced." .
+ad:Approval a owl:Class ; rdfs:comment "A human (or policy) approval for a risky action." .
+
+ad:performedBy a owl:ObjectProperty ; rdfs:domain ad:AgentRun ; rdfs:range ad:Agent .
+ad:worksOn     a owl:ObjectProperty ; rdfs:domain ad:AgentRun ; rdfs:range ad:JiraIssue ;
+    rdfs:comment "BRIDGE: agent run works on a Jira issue." .
+ad:touches     a owl:ObjectProperty ; rdfs:domain ad:AgentRun ; rdfs:range ad:CodeComponent ;
+    rdfs:comment "Code the run reads-to-edit or edits. Used by the policy check." .
+ad:produced    a owl:ObjectProperty ; rdfs:domain ad:AgentRun ;
+    rdfs:comment "BRIDGE: what the run produced (commit, pull request, test, result)." .
+ad:approvedBy  a owl:ObjectProperty ; rdfs:domain ad:AgentRun ; rdfs:range ad:Approval .
+ad:grantedBy   a owl:ObjectProperty ; rdfs:domain ad:Approval ; rdfs:range prov:Person .
+ad:approvalBasis a owl:DatatypeProperty ; rdfs:domain ad:Approval ; rdfs:comment "human | policy" .
+ad:runStatus   a owl:DatatypeProperty ; rdfs:domain ad:AgentRun ; rdfs:comment "planned | open | done | blocked" .
+ad:summary     a owl:DatatypeProperty ; rdfs:domain ad:AgentRun ; rdfs:range xsd:string .
+
+###########################################################################
+# v0.3 additions: review result, merge status, deployment health
+###########################################################################
+ad:ReviewResult a owl:Class ; rdfs:subClassOf prov:Entity ;
+    rdfs:comment "What the Reviewer agent decided about a pull request." .
+ad:reviews a owl:ObjectProperty ; rdfs:domain ad:ReviewResult ; rdfs:range ad:PullRequest .
+ad:verdict a owl:DatatypeProperty ; rdfs:domain ad:ReviewResult ;
+    rdfs:comment "approved | changes requested" .
+ad:prStatus a owl:DatatypeProperty ; rdfs:domain ad:PullRequest ;
+    rdfs:comment "open | merged" .
+ad:health a owl:DatatypeProperty ; rdfs:domain ad:Deployment ;
+    rdfs:comment "healthy | degraded | rolled back (written by the Release agent after monitoring)" .

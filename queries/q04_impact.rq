@@ -1,0 +1,16 @@
+# Q4: What else is affected if the components this issue changes are changed?
+# Used by: Planner. ad:dependsOn* includes the changed component itself plus everything that depends on it.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?affected (MIN(?reason) AS ?why) ?risk WHERE {
+  VALUES ?issue { ex:SHOP-482 }
+  ?issue ad:changes ?changed .
+  ?a ad:dependsOn* ?changed .
+  ?a rdfs:label ?affected .
+  BIND(IF(?a = ?changed, "changed directly", "depends on a changed component") AS ?reason)
+  OPTIONAL { ?a ad:riskLevel ?r . ?r rdfs:label ?risk }
+}
+GROUP BY ?affected ?risk
+ORDER BY ?why ?affected

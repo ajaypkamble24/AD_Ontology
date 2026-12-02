@@ -1,0 +1,20 @@
+# Q9: Which approved requirement versions have no Jira issue, and which issues have no test?
+# Used by: QA, business analyst.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?item ?gap WHERE {
+  {
+    ?r a ad:RequirementVersion ; ad:status "approved" ; rdfs:label ?item .
+    FILTER NOT EXISTS { ?i ad:implements ?r }
+    BIND("approved requirement with no Jira issue" AS ?gap)
+  }
+  UNION
+  {
+    ?i a ad:JiraIssue ; rdfs:label ?item .
+    FILTER NOT EXISTS { ?t ad:belongsTo ?i }
+    BIND("issue with no test written for it" AS ?gap)
+  }
+}
+ORDER BY ?gap ?item

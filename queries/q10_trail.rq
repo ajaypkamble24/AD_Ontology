@@ -1,0 +1,19 @@
+# Q10: Full trail from requirement version to deployment, and which agent run produced the pull request.
+# Used by: manager, audit.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?requirement ?issue ?pullRequest ?release ?deployment ?environment ?agentRun ?agent WHERE {
+  VALUES ?i { ex:SHOP-482 }
+  ?i ad:implements ?req ; rdfs:label ?issue .
+  ?req rdfs:label ?requirement .
+  OPTIONAL {
+    ?pr a ad:PullRequest ; ad:isFor ?i ; rdfs:label ?pullRequest .
+    OPTIONAL {
+      ?pr ad:includedIn ?rel . ?rel rdfs:label ?release .
+      OPTIONAL { ?d ad:deploys ?rel ; rdfs:label ?deployment ; ad:toEnvironment ?env . ?env rdfs:label ?environment }
+    }
+    OPTIONAL { ?run ad:produced ?pr ; rdfs:label ?agentRun ; ad:performedBy ?ag . ?ag rdfs:label ?agent }
+  }
+}

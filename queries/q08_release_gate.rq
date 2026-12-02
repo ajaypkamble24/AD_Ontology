@@ -1,0 +1,18 @@
+# Q8: Have all checks passed, so this release can go to production?
+# Used by: Release agent. A release is ready if it has results and none failed.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?release ?results ?failed (IF(?results > 0 && ?failed = 0, "ready for production", "NOT ready") AS ?decision) WHERE {
+  {
+    SELECT ?release (COUNT(DISTINCT ?res) AS ?results) (COUNT(DISTINCT ?bad) AS ?failed) WHERE {
+      VALUES ?rel { ex:rel-2.4.0 ex:rel-2.3.9 }
+      ?rel rdfs:label ?release .
+      OPTIONAL { ?rel ad:validatedBy ?res }
+      OPTIONAL { ?rel ad:validatedBy ?bad . ?bad ad:outcome "failed" }
+    }
+    GROUP BY ?release
+  }
+}
+ORDER BY ?release

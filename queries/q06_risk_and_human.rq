@@ -1,0 +1,18 @@
+# Q6: How risky is this change, and does it need a human?
+# Used by: Policy check. Risk = highest risk among changed and dependent components. Rule: High needs approval.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?issue ?topRank (IF(?topRank >= 3, "High risk: human approval needed", "No human step needed") AS ?decision) WHERE {
+  {
+    SELECT ?issue (MAX(?rank) AS ?topRank) WHERE {
+      VALUES ?issue { ex:SHOP-482 }
+      VALUES (?risk ?rank) { (ad:Low 1) (ad:Medium 2) (ad:High 3) }
+      ?issue ad:changes ?changed .
+      ?a ad:dependsOn* ?changed .
+      ?a ad:riskLevel ?risk .
+    }
+    GROUP BY ?issue
+  }
+}

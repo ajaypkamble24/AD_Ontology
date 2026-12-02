@@ -1,0 +1,22 @@
+# Q5: Which tests belong to this issue, and which regression tests cover the affected code?
+# Used by: Tester.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT DISTINCT ?test ?kind WHERE {
+  VALUES ?issue { ex:SHOP-482 }
+  {
+    ?t a ad:ChangeTest ; ad:belongsTo ?issue .
+    BIND("belongs to the issue" AS ?kind)
+  }
+  UNION
+  {
+    ?issue ad:changes ?changed .
+    ?a ad:dependsOn* ?changed .
+    ?t a ad:RegressionTest ; ad:covers ?a .
+    BIND("regression: covers affected code" AS ?kind)
+  }
+  ?t rdfs:label ?test .
+}
+ORDER BY ?kind ?test

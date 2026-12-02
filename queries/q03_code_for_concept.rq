@@ -1,0 +1,13 @@
+# Q3: Which code components implement the Order concept, and how risky are they?
+# Used by: Planner, Coder. Change ad:Order to ad:Promo to try another concept.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?component ?risk WHERE {
+  VALUES ?concept { ad:Order }
+  ?concept ad:isImplementedBy ?c .
+  ?c rdfs:label ?component .
+  OPTIONAL { ?c ad:riskLevel ?r . ?r rdfs:label ?risk }
+}
+ORDER BY ?component

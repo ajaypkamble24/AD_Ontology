@@ -1,0 +1,15 @@
+# Q1: Which requirement version and approved business rules apply to this Jira issue?
+# Used by: Planner. Change ex:SHOP-482 to try another issue.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT DISTINCT ?requirement ?requirementStatus ?ruleText WHERE {
+  VALUES ?issue { ex:SHOP-482 }
+  ?issue ad:implements ?req .
+  ?req rdfs:label ?requirement ; ad:status ?requirementStatus ; ad:isAbout ?concept .
+  OPTIONAL {
+    ?rule a ad:BusinessRule ; ad:isAbout ?concept ; ad:status "approved" ; ad:ruleText ?ruleText .
+  }
+}
+ORDER BY ?ruleText

@@ -1,0 +1,12 @@
+# Q7: What did earlier agent runs do on this issue, and what is still open?
+# Used by: any agent (its memory), manager.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?run ?agent ?status ?summary WHERE {
+  VALUES ?issue { ex:SHOP-482 }
+  ?r ad:worksOn ?issue ; rdfs:label ?run ; ad:performedBy ?ag ; ad:runStatus ?status ; ad:summary ?summary .
+  ?ag rdfs:label ?agent .
+}
+ORDER BY ?run

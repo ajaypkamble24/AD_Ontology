@@ -1,0 +1,13 @@
+# Q2: Is each issue built on the latest approved requirement version, or has a newer document replaced it?
+# Used by: Planner, business analyst.
+PREFIX ad:   <https://example.com/shopist/ad#>
+PREFIX ex:   <https://example.com/shopist/data#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?issue ?issueStatus ?requirementStatus ?newerDocument WHERE {
+  ?i ad:implements ?req ; rdfs:label ?issue ; ad:issueStatus ?issueStatus .
+  ?req ad:status ?requirementStatus .
+  ?doc ad:contains ?req .
+  OPTIONAL { ?newer ad:replaces+ ?doc . ?newer rdfs:label ?newerDocument }
+}
+ORDER BY ?issue
